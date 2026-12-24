@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { makeAuth } from './auth.ts';
 import { decrypt, encrypt, loadKey } from './secret.ts';
 import { openStore } from './store.ts';
+import { registerModellen } from './modellen.ts';
 import { defaultLayout, validLayout, type Layout } from './layout.ts';
 import { req, type IntegrationDef, type Settings } from './integrations/types.ts';
 import { proxmox } from './integrations/proxmox.ts';
@@ -753,6 +754,10 @@ app.get<{ Params: { widget: string } }>('/api/news/:widget', async (r, reply) =>
   const items = lists.flat().sort((a, b) => b.date - a.date).slice(0, 60);
   return { items, errors };
 });
+
+/* ---------- eigen 3D-modellen ---------- */
+
+registerModellen(app, DATA);
 
 /* ---------- de webapp zelf ---------- */
 

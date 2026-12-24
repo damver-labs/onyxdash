@@ -1,10 +1,8 @@
 // Tesla Model Y Standard in 3D. Deuren, frunk, kofferbak, laadklep, ramen en lampen volgen de auto;
 // een tik op een onderdeel opent of sluit het alleen in beeld.
 import { CanvasTexture, Color, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type AnimationClip, type KeyframeTrack, type Object3D } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { maakToneel } from '../drie/toneel.ts';
-const modelUrl = '/modellen/modely.glb'; // zelf toevoegen, zie docs/3d-auto.md
+import { haal, toonModel } from '../drie/eigen.ts';
 import type { AutoStand, Deel } from './stand.ts';
 
 // Welke bewegende knopen bij welk onderdeel horen. De voorkant van de auto wijst naar -z.
@@ -13,14 +11,18 @@ const KNOOP: Record<Deel, RegExp> = {
 };
 const OPEN_OP = 4; // seconde in de animatie waarop alles helemaal open staat
 
-export async function maakAuto(vak: HTMLElement, eerst: AutoStand) {
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
+// Een eigen model van de auto. Alleen het model met bekende onderdelen (zie docs/3d-modellen.md) beweegt mee; elk ander model staat er gewoon.
+export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: string; draai: number }) {
+  const gltf = await haal(eerst.url);
+  let bekend = false; gltf.scene.traverse((o) => { if (KNOOP.voorlinks.test(o.name)) bekend = true; });
+  if (!bekend || !gltf.animations.length) { const m = toonModel(vak, gltf, eerst); return { zet: (s: typeof eerst) => m.zet(s), weg: m.weg }; }
   const t = maakToneel(vak, { midden: new Vector3(0, 0.86, 0), hoog: 1.3, breed: 2.3, ruimte: 1.6, kant: [-1.05, 0.28, -0.85], maat: 6, laagste: 1.53, licht: 0.62 });
   const auto = gltf.scene;
   t.scene.add(auto);
 
   const lak: MeshStandardMaterial[] = [];
   auto.traverse((o) => {
+    if (o instanceof Mesh && /^Hidden/.test((o.material as MeshStandardMaterial).name)) o.visible = false; // onderlaag in het originele bestand
     if (/^(Plate_US|Left_Turn|Right_Turn|Rear_Fog|Reverse_US|Brake_Lights_CHMSL_On)/.test(o.name)) o.visible = false;
     if (!(o instanceof Mesh)) return;
     const m = o.material as MeshStandardMaterial;

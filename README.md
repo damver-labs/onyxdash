@@ -41,6 +41,7 @@ Eerst rondkijken? Met Node 24 start `npm ci && npm run demo` een demo met verzon
   - of via Bambuddy.
 - **Telegram:** lees en beantwoord de berichten die bij je bots binnenkomen. Je voegt zelf bots toe vanuit de tegel.
 - **Weer, klok, zoeken en links:** links krijgen een online-bolletje.
+- **Eigen 3D-modellen:** upload een `.glb` van je auto, 3D-printer of NAS in de instellingen van de tegel ([uitleg](docs/3d-modellen.md)).
 
 ## Hoe het werkt
 
@@ -60,7 +61,7 @@ Meer uitleg staat in [docs/](docs/):
 - [docs/zelf-hosten.md](docs/zelf-hosten.md): installeren, bijwerken en back-ups;
 - [docs/gebruik.md](docs/gebruik.md): tegels, pagina's, koppelingen en uiterlijk;
 - [docs/koppelingen.md](docs/koppelingen.md): per dienst wat je nodig hebt en waar je het vindt;
-- [docs/3d-auto.md](docs/3d-auto.md): een 3D-model bij de Tesla-tegel (mag je overslaan).
+- [docs/3d-modellen.md](docs/3d-modellen.md): je eigen 3D-modellen toevoegen.
 
 ## Ontwikkelen
 

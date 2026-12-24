@@ -70,8 +70,17 @@ function api(url, body) {
 }
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.json': 'application/json' };
 const PORT = Number(process.env.PORT ?? 3300), HOST = process.env.HOST ?? '127.0.0.1';
+const modellen = new Map();
 const srv = createServer(async (q, r) => {
   const url = new URL(q.url, 'http://x');
+  const eigen = /^\/api\/modellen(?:\/(auto|printer|nas))?$/.exec(url.pathname); // eigen 3D-modellen uitproberen: alleen in het geheugen
+  if (eigen) {
+    const s = eigen[1];
+    if (q.method === 'PUT') { const l = []; for await (const d of q) l.push(d); modellen.set(s, { versie: Date.now(), d: Buffer.concat(l) }); }
+    if (q.method === 'DELETE') modellen.delete(s);
+    if (s && q.method === 'GET') return void r.writeHead(modellen.has(s) ? 200 : 404).end(modellen.get(s)?.d);
+    return void r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(Object.fromEntries([...modellen].map(([k, v]) => [k, { versie: v.versie, grootte: v.d.length }]))));
+  }
   if (url.pathname.startsWith('/api/')) {
     let b = ''; for await (const d of q) b += d;
     const uit = q.method === 'PUT' ? { ok: true } : api(url, b ? JSON.parse(b) : {});

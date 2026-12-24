@@ -5,6 +5,7 @@ import { useApp } from '../app-context.tsx';
 import { widgetDef, type SettingField } from '../registry.tsx';
 import type { LinkItem } from '../widgets/links.tsx';
 import { shortName, type Entity } from '../widgets/homeassistant.tsx';
+import { ModelKiezer } from './ModelKiezer.tsx';
 import { Field, ServiceIcon, Sheet, Switch, SwitchRow } from './controls.tsx';
 
 type S = Record<string, any>;
@@ -106,6 +107,8 @@ function SettingInput({ field: f, s, set, widgetType }: { field: SettingField; s
         </div>
       );
     }
+    case 'model':
+      return <ModelKiezer soort={f.soort} label={f.label} help={f.help} />;
     case 'links':
       return <LinksEditor items={s.items ?? []} onChange={(v) => set('items', v)} />;
     case 'entities':

@@ -4,6 +4,7 @@ import { BatteryCharging, Bell, Car, Gauge, Lightbulb, Lock, LockOpen, MapPin, P
 import { op, usePoll } from '../../api.ts';
 import { Empty, Updated } from '../../ui/controls.tsx';
 import { Model } from '../drie/Model.tsx';
+import { modelUrl, useEigen } from '../drie/EigenModel.tsx';
 import { alertMsg } from '../infra.tsx';
 import type { WidgetProps } from '../../registry.tsx';
 import { entiteiten, naarStand, type Knop } from './stand.ts';
@@ -20,6 +21,7 @@ function Waarde({ icon: I, waarde, naam, tone }: { icon: LucideIcon; waarde: str
 }
 
 export function AutoWidget({ widget }: WidgetProps) {
+  const eigen = useEigen('auto');
   const s = widget.settings;
   const { data, error, at, reload } = usePoll<any>(s.integration ? () => op(s.integration, 'car') : null, s.refresh ?? 15, [s.integration, s.refresh]);
   const [proef, setProef] = useState(VOORBEELD);
@@ -69,7 +71,7 @@ export function AutoWidget({ widget }: WidgetProps) {
         <Updated at={at} error={error} />
       </div>
       <div className="ta-toneel">
-        <Model laad={laad} stand={naarStand(d, s.kleur, s.wrap)} titel="Sleep om te draaien, tik op een deur of klep om die in beeld te openen" label="Je Model Y in 3D. Kofferbak in beeld openen of sluiten" anders={<Car size={120} strokeWidth={0.9} className="faint" style={{ position: "absolute", inset: 0, margin: "auto" }} />} />
+        {eigen ? <Model key={eigen.versie} laad={laad} stand={{ ...naarStand(d, s.kleur, s.wrap), url: modelUrl("auto", eigen.versie), draai: Number(s.draai) || 0 }} titel="Sleep om te draaien. Bij het bewegende model: tik op een deur of klep om die in beeld te openen" label="Je auto in 3D" anders={<Car size={120} strokeWidth={0.9} className="faint" style={{ position: "absolute", inset: 0, margin: "auto" }} />} /> : <Car size={120} strokeWidth={0.9} className="faint" style={{ position: "absolute", inset: 0, margin: "auto" }} />}
         <div className="bb-side" style={{ left: 10 }}>
           <Waarde icon={laadt ? BatteryCharging : Zap} tone={pct < 20 ? 'err' : 'ok'} waarde={`${pct}%`} naam="Accu" />
           <Waarde icon={Gauge} waarde={d.est_battery_range_km != null ? `${Math.round(d.est_battery_range_km)} km` : '–'} naam="Bereik" />

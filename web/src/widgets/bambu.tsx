@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { EigenModel, useEigen } from './drie/EigenModel.tsx';
 import { AlertTriangle, Clock, Fan, Gauge, Layers, Lightbulb, Pause, Play, Printer, Square, Thermometer, Video, Wifi, Wind, Zap } from 'lucide-react';
 import { alertMsg } from './infra.tsx';
 import { op, usePoll } from '../api.ts';
@@ -117,6 +118,7 @@ function Pill({ value, sub, icon: Icon, tone }: { value: string; sub: string; ic
 
 
 export function BambuBigWidget({ widget }: WidgetProps) {
+  const eigen = useEigen('printer');
   const s = widget.settings;
   const ready = !!s.integration && s.printer != null;
   const { data, error, at, reload } = usePoll<any>(ready ? () => op(s.integration, 'status', { printer: s.printer }) : null, s.refresh ?? 5, [s.integration, s.printer]);
@@ -181,7 +183,8 @@ export function BambuBigWidget({ widget }: WidgetProps) {
           disabled={!controls || busy} onClick={() => act({ action: 'light', on: !data.light })}><Lightbulb size={16} /></button>
         <button className={`bb-round${cam ? ' on' : ''}`} style={{ right: 10 }} aria-label={cam ? 'Printerfoto tonen' : 'Camerabeeld tonen'} title="Camerabeeld (kan een melding in Bambu Handy geven)"
           onClick={() => setCam((v) => !v)}><Video size={16} /></button>
-        {img ? <img src={img} alt={cam ? 'Camerabeeld' : `Bambu Lab ${model}`} className={cam ? 'cam' : ''} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} onLoad={(e) => (e.currentTarget.style.visibility = '')} />
+        {eigen && !cam ? <EigenModel soort="printer" versie={eigen.versie} draai={s.draai} label="Je 3D-printer in 3D" anders={<Printer size={90} className="faint" />} />
+          : img ? <img src={img} alt={cam ? 'Camerabeeld' : `Bambu Lab ${model}`} className={cam ? 'cam' : ''} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} onLoad={(e) => (e.currentTarget.style.visibility = '')} />
           : <Printer size={90} className="faint" />}
         <div className="bb-side" style={{ left: 10 }}>
           <Pill icon={Fan} value={data.fans?.part != null ? `${data.fans.part}%` : '–'} sub="ONDERDEEL" />

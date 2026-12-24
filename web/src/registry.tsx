@@ -20,6 +20,7 @@ import { AdGuardWidget, DockerWidget, MeTubeWidget, MySpeedWidget, PveBackupWidg
 export type WidgetProps = { widget: Widget; editing: boolean; update: (settings: Record<string, any>) => void; compact?: boolean };
 
 export type SettingField =
+  | { key: string; label: string; type: 'model'; soort: 'auto' | 'printer' | 'nas'; help?: string }
   | { key: string; label: string; type: 'text'; placeholder?: string; help?: string }
   | { key: string; label: string; type: 'number'; min: number; max: number; help?: string }
   | { key: string; label: string; type: 'checkbox'; help?: string; default?: boolean }
@@ -331,6 +332,8 @@ export const WIDGETS: WidgetDef[] = [
     fields: [
       { key: 'integration', label: 'Koppeling', type: 'integration', kinds: ['bambuddy'] },
       { key: 'printer', label: 'Printer', type: 'printer' },
+      { key: 'model', label: 'Eigen 3D-model', type: 'model', soort: 'printer', help: 'Een .glb-bestand, maximaal 100 MB. Wordt meteen bewaard en geldt voor alle tegels van dit soort.' },
+      { key: 'draai', label: 'Model draaien', type: 'select', options: ['0', '90', '180', '270'].map((value) => ({ value, label: value === '0' ? 'Niet' : `${value} graden` })) },
       { key: 'allowActions', label: 'Bediening tonen (pauzeren, stoppen, snelheid, licht)', type: 'checkbox', default: true },
       refresh(5),
     ],
@@ -477,7 +480,9 @@ export const WIDGETS: WidgetDef[] = [
     size: { w: 4, h: 5 }, min: { w: 3, h: 3 }, defaults: {},
     fields: [
       { key: 'integration', label: 'Koppeling', type: 'integration', kinds: ['ugreen'] },
-      { key: 'model3d', label: 'NAS als 3D-model tonen', type: 'checkbox', help: 'Nu alleen voor de DXP2800. Tik op een lade om hem te openen.' },
+      { key: 'model3d', label: 'NAS als 3D-model tonen', type: 'checkbox', help: 'De DXP2800 zit erin: tik op een lade om hem te openen. Heb je een andere, voeg dan hieronder een eigen model toe.' },
+      { key: 'model', label: 'Eigen 3D-model', type: 'model', soort: 'nas', help: 'Een .glb-bestand, maximaal 100 MB. Wordt meteen bewaard en geldt voor alle tegels van dit soort.' },
+      { key: 'draai', label: 'Model draaien', type: 'select', options: ['0', '90', '180', '270'].map((value) => ({ value, label: value === '0' ? 'Niet' : `${value} graden` })) },
       refresh(60),
     ],
     Component: UgreenWidget,
@@ -522,12 +527,14 @@ export const WIDGETS: WidgetDef[] = [
     Component: CraftyWidget,
   },
   {
-    type: 'teslacar', label: 'Tesla in 3D', description: 'Je Model Y met accu, klimaat, slot en knoppen. Het 3D-model voeg je zelf toe.', icon: Car,
+    type: 'teslacar', label: 'Tesla in 3D', description: 'Je Model Y met accu, klimaat, slot en knoppen. Je eigen 3D-model voeg je zelf toe.', icon: Car,
     size: { w: 12, h: 12 }, min: { w: 5, h: 8 }, defaults: {},
     fields: [
       { key: 'integration', label: 'Gegevens (TeslaMate)', type: 'integration', kinds: ['teslamate'] },
       { key: 'kleur', label: 'Kleur', type: 'select', options: [{ value: '', label: 'Zoals de auto doorgeeft' }, ...Object.entries(KLEUR).map(([value, [label]]) => ({ value, label }))] },
-      { key: 'wrap', label: 'Wrap (adres van de afbeelding)', type: 'text', placeholder: '/auto/mijn-wrap.png', help: 'Een vierkante PNG op Tesla\'s wrap-sjabloon voor de Model Y. Leeg is alleen lak.' },
+      { key: 'model', label: 'Eigen 3D-model', type: 'model', soort: 'auto', help: 'Een .glb-bestand, maximaal 100 MB. Wordt meteen bewaard en geldt voor alle tegels van dit soort.' },
+      { key: 'draai', label: 'Model draaien', type: 'select', options: ['0', '90', '180', '270'].map((value) => ({ value, label: value === '0' ? 'Niet' : `${value} graden` })) },
+      { key: 'wrap', label: 'Wrap (adres van de afbeelding)', type: 'text', placeholder: 'https://…/mijn-wrap.png', help: 'Werkt alleen bij het bewegende Model Y-model (zie docs/3d-modellen.md). Een vierkante PNG op Tesla\'s wrap-sjabloon voor de Model Y. Leeg is alleen lak.' },
       { key: 'ha', label: 'Bediening (Home Assistant)', type: 'integration', kinds: ['homeassistant'], help: 'Alleen nodig voor de knoppen. De auto moet in Home Assistant staan.' },
       { key: 'naam', label: 'Naam van de auto in Home Assistant', type: 'text', placeholder: 'model_y' },
       refresh(15),

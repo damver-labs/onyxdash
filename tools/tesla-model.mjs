@@ -1,6 +1,6 @@
 // Maakt van het Sketchfab-model (29 MB) een lichte webversie voor de Tesla-tegel. Namen en openingsanimaties blijven heel.
 //   npm i @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer sharp   (in een losse map)
-//   node tesla-model.mjs Tesla_Model_Y_Standard_2025.glb web/public/modellen/modely.glb
+//   node tesla-model.mjs Tesla_Model_Y_Standard_2025.glb modely.glb
 // Bron: "Tesla Model Y Standard (2025)" van geyges op Sketchfab, licentie Free Standard.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';

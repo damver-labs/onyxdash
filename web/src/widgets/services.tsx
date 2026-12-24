@@ -6,6 +6,7 @@ import { api, fmtBytes, fmtDuration, fmtRate, op, usePoll } from '../api.ts';
 import { Empty, Updated } from '../ui/controls.tsx';
 import { alertMsg, Meter } from './infra.tsx';
 import { Model } from './drie/Model.tsx';
+import { EigenModel, useEigen } from './drie/EigenModel.tsx';
 import type { WidgetProps } from '../registry.tsx';
 
 const ellipsis = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
@@ -732,6 +733,7 @@ export function PveGraphWidget({ widget }: WidgetProps) {
 const laadNas = () => import('./drie/nas.ts').then((m) => m.maakNas);
 
 export function UgreenWidget({ widget }: WidgetProps) {
+  const eigen = useEigen('nas');
   const s = widget.settings;
   const { data: d, error, at } = usePoll<any>(s.integration ? () => op(s.integration, 'overview') : null, s.refresh ?? 60, [s.integration, s.refresh]);
   if (!s.integration) return <Empty>Kies een UGREEN NAS-koppeling in de instellingen.</Empty>;
@@ -745,7 +747,8 @@ export function UgreenWidget({ widget }: WidgetProps) {
         <span className="faint num" style={{ fontSize: 12, flex: 1 }}>{[d.model, d.version && `UGOS ${d.version}`, d.uptime != null && `up ${fmtDuration(d.uptime)}`].filter(Boolean).join(' · ')}</span>
         <span className={`chip ${bad.length ? 'err' : 'ok'}`}>{bad.length ? `${bad.length} met een probleem` : 'Gezond'}</span>
       </div>
-      {s.model3d && /DXP2800/i.test(d.model ?? '') && (
+      {s.model3d && eigen && <div className="nas3d"><EigenModel soort="nas" versie={eigen.versie} draai={s.draai} label={`${d.name ?? 'NAS'} in 3D`} /></div>}
+      {s.model3d && !eigen && /DXP2800/i.test(d.model ?? '') && (
         <div className="nas3d"><Model laad={laadNas} titel="Sleep om te draaien, tik op een lade om hem te openen" label={`${d.name ?? 'NAS'} in 3D. Lade openen of sluiten`}
           stand={{ schijven: (d.disks ?? []).filter((k: any) => !/m\.?2|nvme/i.test(k.name)).map((k: any) => ({ naam: k.name, model: k.model ?? '', maat: k.size ? fmtBytes(k.size) : '', temp: k.temp ?? null, goed: k.state === 'ok' })) }} /></div>
       )}
