@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { bytes, derive, duration, flatten, format, fraction, pick, validWidgets } from './native.ts';
+
+test('native widgets: plat slaan, opzoeken, opmaken, controleren', () => {
+  const d = { battery_level: 81, state: 'online', plugged_in: false, location: { lat: 52.1 }, list: [{ n: 'a' }] };
+  assert.deepEqual(flatten(d).map((x) => x.path), ['battery_level', 'state', 'plugged_in', 'location/lat', 'list/0/n']);
+  assert.equal(pick(d, 'location/lat'), 52.1);
+  assert.equal(pick(d, 'nope/x'), undefined);
+  // op naam, niet op plek: na omdraaien van de lijst nog steeds hetzelfde item
+  const ha = [{ entity_id: 'sensor.a', state: '1' }, { entity_id: 'sensor.b', state: '2' }];
+  assert.equal(pick(ha, 'sensor.b/state'), '2');
+  assert.equal(pick([...ha].reverse(), 'sensor.b/state'), '2');
+  assert.equal(pick([[5, 6]], '0/1'), 6);
+  assert.equal(format(81, '%'), '81%');
+  assert.equal(format(312.46, 'km'), '312 km');
+  assert.equal(format(3.14159), '3.1');
+  assert.equal(format(false), 'nee');
+  assert.equal(format(null), '–');
+  assert.equal(duration(389137), '4d 12u');
+  assert.equal(duration(3700), '1u 1m');
+  const w = { id: 'a', name: 'Tesla', items: [{ integration: 'i', op: 'car', path: 'battery_level', label: 'Accu', unit: '%' }] };
+  assert.ok(validWidgets([w]));
+  assert.ok(!validWidgets([{ ...w, items: [{ ...w.items[0], op: 'call' }] }]));
+  assert.ok(!validWidgets([{ ...w, items: [{ ...w.items[0], path: '' }] }]));
+  assert.ok(validWidgets([{ ...w, style: 'grid', accent: '#ff0000', bg: 'solid', bgColor: '#101010', refresh: 15, url: 'https://dash.example.com', items: [{ ...w.items[0], bar: true, max: 500 }] }]));
+  assert.ok(!validWidgets([{ ...w, accent: 'red' }]));
+  assert.ok(!validWidgets([{ ...w, url: 'javascript:alert(1)' }]));
+  assert.ok(!validWidgets([{ ...w, refresh: 1 }]));
+  assert.ok(!validWidgets([{ ...w, items: [{ ...w.items[0], op: 'action:1' }] }]));
+  assert.equal(fraction(81), 0.81);
+  assert.equal(fraction(250, 500), 0.5);
+  assert.equal(fraction(150), 1);
+  assert.equal(fraction('x'), null);
+  assert.equal(bytes(822733078528), '823 GB');
+  assert.equal(bytes(3920558678016), '3.9 TB');
+  assert.equal(format(822733078528, 'B'), '823 GB');
+  const nas = { vol: { used: 25, total: 100 }, cpu: 0.123 };
+  assert.equal(derive(nas, { path: 'vol/used', of: 'vol/total' }), 25);
+  assert.equal(derive(nas, { path: 'cpu', mul: 100 }), 12.3);
+  assert.equal(derive(nas, { path: 'vol/used', of: 'nope' }), undefined);
+  assert.ok(!validWidgets([{ ...w, items: [{ ...w.items[0], mul: 0 }] }]));
+});

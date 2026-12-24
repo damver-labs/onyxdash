@@ -1,0 +1,17 @@
+# Zelf draaien: docker compose up -d --build   (zie docs/zelf-hosten.md)
+services:
+  dashboard:
+    build: .
+    image: onyxdash
+    container_name: onyxdash
+    restart: unless-stopped
+    ports:
+      - "${POORT:-3000}:3000"
+    volumes:
+      - data:/data
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+
+volumes:
+  data:
