@@ -118,7 +118,8 @@ app.addHook('onRequest', async (r, reply) => {
   reply.header('x-content-type-options', 'nosniff');
   reply.header('referrer-policy', 'same-origin');
   reply.header('x-frame-options', 'DENY');
-  const url = r.url.split('?')[0];
+  // De gevonden route, niet het getypte adres: /%61pi/layout komt ook bij /api/layout uit.
+  const url = r.routeOptions.url ?? '';
   if (!url.startsWith('/api/') || url === '/api/health' || url.startsWith('/api/auth/')) return;
   // iPhone-widgets loggen in met hun eigen sleutel, alleen voor /api/widget/
   if (url.startsWith('/api/widget/')) {
