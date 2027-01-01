@@ -49,11 +49,11 @@ export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: strin
   const lampen: Object3D[] = [];
   auto.traverse((o) => { if (/^(DRL|HighBeam)_/.test(o.name)) lampen.push(o); });
 
-  // Zachte schaduw op de grond.
+  // Zachte schaduw op de grond. Puur zwart: een donkere kleur wordt door de kleuromzetting een blauwe gloed.
   const doek = document.createElement('canvas'); doek.width = doek.height = 256;
   const c = doek.getContext('2d')!, g = c.createRadialGradient(128, 128, 20, 128, 128, 126);
-  g.addColorStop(0, 'rgba(8,14,32,.62)'); g.addColorStop(0.55, 'rgba(8,14,32,.34)'); g.addColorStop(1, 'rgba(8,14,32,0)'); c.fillStyle = g; c.fillRect(0, 0, 256, 256);
-  const kaart = new CanvasTexture(doek), vlak = new PlaneGeometry(3.1, 6), stof = new MeshBasicMaterial({ map: kaart, transparent: true, depthWrite: false });
+  g.addColorStop(0, 'rgba(0,0,0,.9)'); g.addColorStop(0.6, 'rgba(0,0,0,.55)'); g.addColorStop(0.85, 'rgba(0,0,0,.12)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+  const kaart = new CanvasTexture(doek), vlak = new PlaneGeometry(2.5, 5.2), stof = new MeshBasicMaterial({ map: kaart, transparent: true, depthWrite: false });
   const schaduw = new Mesh(vlak, stof); schaduw.rotation.x = -Math.PI / 2; schaduw.position.y = 0.004; t.scene.add(schaduw); t.opruimen.push(kaart, vlak, stof);
 
   // ---------- bewegende delen ----------
