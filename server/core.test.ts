@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import { adguard } from './integrations/services.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -79,4 +81,17 @@ test('gepland-uit-venster over middernacht', async () => {
   // Venster dat vrijdag (5) begint: zaterdag 03:00 hoort erbij, zondag 03:00 niet.
   assert.ok(inWindow(at(3), '22:55', '08:15', 6, [5]) && !inWindow(at(3), '22:55', '08:15', 0, [5]));
   assert.ok(inWindow(at(23), '22:55', '05:45', 1, [1, 2]) && !inWindow(at(23), '22:55', '05:45', 3, [1, 2]));
+});
+
+test('AdGuard pauzeren: het antwoord is de tekst OK, geen JSON', async () => {
+  let kreeg = '', code = 200;
+  const s = createServer((r, a) => { let b = ''; r.on('data', (d) => { b += d; }).on('end', () => { kreeg = `${r.url} ${b}`; a.writeHead(code, { 'content-type': 'text/plain' }).end('OK\n'); }); });
+  await new Promise<void>((k) => { s.listen(0, '127.0.0.1', k); });
+  const ctx = { id: 'a', settings: { url: `http://127.0.0.1:${(s.address() as { port: number }).port}`, username: 'u', password: 'p' } };
+  try {
+    assert.deepEqual(await adguard.ops.action(ctx, { action: 'pause', minutes: 5 }), { ok: true });
+    assert.equal(kreeg, '/control/protection {"enabled":false,"duration":300000}');
+    code = 403;
+    await assert.rejects(adguard.ops.action(ctx, { action: 'resume' }), /^Error: 403/);
+  } finally { s.close(); s.closeAllConnections(); }
 });

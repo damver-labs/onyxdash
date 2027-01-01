@@ -364,7 +364,7 @@ app.post<{ Body: { integration?: string; op?: string; args?: Record<string, unkn
     const readOnly = !['call', 'action', 'send'].includes(op);
     return readOnly ? await cached(`${item.id}:${op}:${JSON.stringify(args)}`, 3_000, () => fn(ctx, args)) : await fn(ctx, args);
   } catch (e) {
-    return reply.code(502).send({ error: friendly(e) });
+    return reply.code(500).send({ error: friendly(e) }); // geen 502: Cloudflare vervangt dan de uitleg door een eigen foutpagina
   }
 });
 
@@ -518,7 +518,7 @@ app.register(async (f) => {
     try {
       return await ziplineUpload({ id: item.id, settings: full(item) }, name, String(r.headers['content-type'] ?? ''), r.body as Buffer);
     } catch (e) {
-      return reply.code(502).send({ error: friendly(e) });
+      return reply.code(500).send({ error: friendly(e) }); // geen 502: Cloudflare vervangt dan de uitleg door een eigen foutpagina
     }
   });
 });
@@ -544,7 +544,7 @@ app.get<{ Querystring: { lat?: string; lon?: string } }>('/api/weather', async (
       return res.json();
     });
   } catch (e) {
-    return reply.code(502).send({ error: friendly(e) });
+    return reply.code(500).send({ error: friendly(e) }); // geen 502: Cloudflare vervangt dan de uitleg door een eigen foutpagina
   }
 });
 

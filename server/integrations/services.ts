@@ -4,11 +4,13 @@ import { base, json, req, str, type Ctx, type IntegrationDef } from './types.ts'
 
 /* ---------- AdGuard Home ---------- */
 
-const ag = <T = any>(ctx: Ctx, path: string, body?: unknown) =>
-  json<T>(`${base(ctx.settings.url)}/control${path}`, {
-    body,
-    headers: { authorization: `Basic ${Buffer.from(`${str(ctx.settings.username)}:${str(ctx.settings.password)}`).toString('base64')}` },
-  });
+const agKop = (ctx: Ctx) => ({ authorization: `Basic ${Buffer.from(`${str(ctx.settings.username)}:${str(ctx.settings.password)}`).toString('base64')}` });
+const ag = <T = any>(ctx: Ctx, path: string) => json<T>(`${base(ctx.settings.url)}/control${path}`, { headers: agKop(ctx) });
+// Op een opdracht antwoordt AdGuard met de tekst "OK", geen JSON.
+const agZet = async (ctx: Ctx, path: string, body: unknown) => {
+  const res = await req(`${base(ctx.settings.url)}/control${path}`, { body, headers: agKop(ctx) });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`.trim());
+};
 
 export const adguard: IntegrationDef = {
   type: 'adguard',
@@ -40,8 +42,8 @@ export const adguard: IntegrationDef = {
     },
     async action(ctx, args) {
       const minutes = Number(args.minutes);
-      if (args.action === 'resume') await ag(ctx, '/protection', { enabled: true });
-      else if (args.action === 'pause' && [1, 5, 15, 60].includes(minutes)) await ag(ctx, '/protection', { enabled: false, duration: minutes * 60_000 });
+      if (args.action === 'resume') await agZet(ctx, '/protection', { enabled: true });
+      else if (args.action === 'pause' && [1, 5, 15, 60].includes(minutes)) await agZet(ctx, '/protection', { enabled: false, duration: minutes * 60_000 });
       else throw new Error('Ongeldige actie');
       return { ok: true };
     },
