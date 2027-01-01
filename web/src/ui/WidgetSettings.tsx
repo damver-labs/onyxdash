@@ -229,7 +229,7 @@ function EntityPicker({ integration, chosen, onChange, names, onNames }: { integ
   );
 }
 
-function LocationPicker({ place, onPick }: { place?: string; onPick: (p: { name: string; lat: number; lon: number }) => void }) {
+export function LocationPicker({ place, onPick }: { place?: string; onPick: (p: { name: string; lat: number; lon: number }) => void }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<{ name: string; region: string; lat: number; lon: number }[]>([]);
   useEffect(() => {

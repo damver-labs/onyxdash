@@ -4,6 +4,7 @@ import { AlertTriangle, Clock, Fan, Gauge, Layers, Lightbulb, Pause, Play, Print
 import { alertMsg } from './infra.tsx';
 import { op, usePoll } from '../api.ts';
 import { Empty, Updated } from '../ui/controls.tsx';
+import { Stuk } from './drie/Stuk.tsx';
 import type { WidgetProps } from '../registry.tsx';
 
 function Ring({ pct, size = 112 }: { pct: number; size?: number }) {
@@ -165,19 +166,56 @@ export function BambuBigWidget({ widget }: WidgetProps) {
     ['Timelapse', data.timelapse ? 'aan' : 'uit'],
   ];
 
+  const titel = data.connected === false ? 'Niet verbonden' : printing ? (data.file || 'Bezig met printen') : data.raw === 'FINISH' ? 'Print klaar' : data.raw === 'FAILED' ? 'Print mislukt' : 'Staat klaar';
+  const regel = data.connected === false ? '' : paused ? 'gepauzeerd' : printing ? `${Math.round(pct)}% klaar` : data.raw === 'FINISH' && data.plateClear ? 'haal hem van de plaat' : '';
+  const klok = eta?.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+  const uitleg = data.connected === false ? 'Bambuddy krijgt geen gegevens van de printer. Staat hij aan?'
+    : printing ? `Nog ${data.remaining != null ? hm(data.remaining) : '–'}${klok ? `, klaar om ${klok}` : ''}. Laag ${data.layer ?? 0} van ${data.layers ?? '–'}.${data.stage ? ` ${data.stage}.` : ''}`
+    : `Spuitmond ${deg(data.nozzle)}, bed ${deg(data.bed)}.`;
+
+  if (s.kort) return (
+    <Stuk naam={model ? `Bambu Lab ${model}` : data.name} chip={data.state} toon={tone} at={at} error={error}
+      kop={<><span className="bb-titel" title={titel}>{titel}</span>{regel && <span>{regel}</span>}</>}
+      uitleg={uitleg} pct={printing || data.raw === 'FINISH' ? pct : null} pctNaam="Voortgang van de print">
+      {eigen ? <EigenModel soort="printer" versie={eigen.versie} draai={s.draai} label="Je 3D-printer in 3D" anders={<Printer size={90} className="faint" />} /> : <Printer size={90} className="faint" />}
+    </Stuk>
+  );
+
   return (
-    <div className="stack bb" style={{ gap: 14 }}>
-      <div className="row" style={{ gap: 12 }}>
-        <span className="bb-icon"><Printer size={20} /></span>
-        <div className="stack" style={{ gap: 1, minWidth: 0, flex: 1 }}>
-          <b style={{ fontSize: 16, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{model ? `Bambu Lab ${model}` : data.name}</b>
-          <span className="row bb-state" style={{ gap: 6, color: tone ? `var(--${tone})` : undefined }}><span className={`dot ${tone}`} /> {data.state}</span>
+    <div className="bb bb-groot">
+      <div className="bb-links">
+        <div className="row wrap" style={{ gap: 8 }}>
+          <b>{model ? `Bambu Lab ${model}` : data.name}</b>
+          <span className={`chip ${tone}`}><span className={`dot ${tone}`} /> {data.state}</span>
+          {data.speed ? <span className="chip num"><Zap size={12} /> {SPEED[data.speed] ?? data.speed}</span> : null}
+          <span style={{ flex: 1 }} /><Updated at={at} error={error} />
         </div>
-        {data.speed ? <span className="chip num"><Zap size={13} style={{ color: 'var(--warn)' }} /> {SPEED[data.speed] ?? data.speed}</span> : null}
+        <h2 className="held-t"><span className="bb-titel" title={titel}>{titel}</span>{regel && <span className="bb-regel">{regel}</span>}</h2>
+        <p className="held-p">{uitleg}</p>
+        <div className="ta-blokken" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+          {Array.from({ length: 10 }, (_, i) => <i key={i}><u style={{ width: `${Math.max(0, Math.min(1, (pct - i * 10) / 10)) * 100}%` }} /></i>)}
+        </div>
+        {data.errors > 0 && <div className="chip err"><AlertTriangle size={12} /> {data.errors} melding{data.errors > 1 ? 'en' : ''} op de printer</div>}
+        {data.raw === 'FINISH' && data.plateClear && <div className="chip warn">Haal de print van de plaat voor de volgende</div>}
+        {trays.length > 0 && <div className="bb-ams">{trays.map((t: any) => <Spool key={t.id} t={t} active={printing && t.id === data.trayNow} />)}</div>}
+        <div className="bb-info">{info.map(([k, v]) => <div key={k}><span>{k}</span><b className="num">{v}</b></div>)}</div>
+
+      {controls && (ask === 'speed' ? (
+        <div className="bb-ctl">
+          {[1, 2, 3, 4].map((m) => <button key={m} className={`btn${data.speed === m ? ' primary' : ''}`} disabled={busy} onClick={() => act({ action: 'speed', mode: m })}>{SPEED[m]}</button>)}
+        </div>
+      ) : (
+        <div className="bb-ctl">
+          <button className="btn" disabled={!printing || busy} aria-label="Snelheid" onClick={() => setAsk('speed')}><Gauge size={18} /></button>
+          {ask === 'stop'
+            ? <button className="btn danger" disabled={busy} onClick={() => act({ action: 'stop' })}>Zeker stoppen?</button>
+            : <button className="btn" disabled={!printing || busy} aria-label="Print stoppen" onClick={() => setAsk('stop')}><Square size={16} /></button>}
+          <button className="btn bb-go" disabled={!printing || busy} onClick={() => act({ action: paused ? 'resume' : 'pause' })}>
+            {paused ? <><Play size={17} /> Hervatten</> : <><Pause size={17} /> Pauzeren</>}
+          </button>
+        </div>
+      ))}
       </div>
-
-      {trays.length > 0 && <div className="bb-ams">{trays.map((t: any) => <Spool key={t.id} t={t} active={printing && t.id === data.trayNow} />)}</div>}
-
       <div className="bb-stage">
         <button className="bb-round" style={{ left: 10, color: data.light ? 'var(--warn)' : undefined }} aria-label={data.light ? 'Licht uit' : 'Licht aan'}
           disabled={!controls || busy} onClick={() => act({ action: 'light', on: !data.light })}><Lightbulb size={16} /></button>
@@ -199,43 +237,6 @@ export function BambuBigWidget({ widget }: WidgetProps) {
         </div>
       </div>
 
-      <div className="row" style={{ alignItems: 'flex-end', gap: 12 }}>
-        <div className="stack" style={{ gap: 2, flex: 1, minWidth: 0 }}>
-          <span className="bb-label">Tijd over</span>
-          <b className="bb-big num">{printing && data.remaining != null ? hm(data.remaining) : '–'}</b>
-          <span className="faint num" style={{ fontSize: 12.5 }}>{eta ? `klaar om ${eta.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}` : data.raw === 'FINISH' ? 'klaar' : ' '}</span>
-        </div>
-        <div className="stack" style={{ gap: 2, alignItems: 'flex-end' }}>
-          <span className="bb-label">Laag</span>
-          <b className="bb-big num">{data.layer ?? 0} <span className="faint" style={{ fontSize: '0.7em' }}>/ {data.layers ?? '–'}</span></b>
-          <span className="faint num" style={{ fontSize: 12.5 }}>{data.stage || ' '}</span>
-        </div>
-      </div>
-      <div className="bb-bar" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-        <i style={{ width: `${pct}%` }} /><span className="num">{Math.round(pct)}%</span>
-      </div>
-      {data.file && <div className="muted" style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={data.file}>{data.file}</div>}
-      {data.errors > 0 && <div className="chip err"><AlertTriangle size={12} /> {data.errors} melding{data.errors > 1 ? 'en' : ''} op de printer</div>}
-      {data.raw === 'FINISH' && data.plateClear && <div className="chip warn">Haal de print van de plaat voor de volgende</div>}
-
-      <div className="bb-info">{info.map(([k, v]) => <div key={k}><span>{k}</span><b className="num">{v}</b></div>)}</div>
-
-      {controls && (ask === 'speed' ? (
-        <div className="bb-ctl">
-          {[1, 2, 3, 4].map((m) => <button key={m} className={`btn${data.speed === m ? ' primary' : ''}`} disabled={busy} onClick={() => act({ action: 'speed', mode: m })}>{SPEED[m]}</button>)}
-        </div>
-      ) : (
-        <div className="bb-ctl">
-          <button className="btn" disabled={!printing || busy} aria-label="Snelheid" onClick={() => setAsk('speed')}><Gauge size={18} /></button>
-          {ask === 'stop'
-            ? <button className="btn danger" disabled={busy} onClick={() => act({ action: 'stop' })}>Zeker stoppen?</button>
-            : <button className="btn" disabled={!printing || busy} aria-label="Print stoppen" onClick={() => setAsk('stop')}><Square size={16} /></button>}
-          <button className="btn bb-go" disabled={!printing || busy} onClick={() => act({ action: paused ? 'resume' : 'pause' })}>
-            {paused ? <><Play size={17} /> Hervatten</> : <><Pause size={17} /> Pauzeren</>}
-          </button>
-        </div>
-      ))}
-      <div className="row" style={{ justifyContent: 'flex-end' }}><Updated at={at} error={error} /></div>
     </div>
   );
 }

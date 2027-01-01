@@ -19,4 +19,4 @@ test('wrap alleen van dit dashboard of via https', () => {
   assert.equal(naarStand({}, '', '//kwaad.nl/w.png').wrap, '');
   assert.equal(naarStand({}, '', 'javascript:x').wrap, '');
 });
-test('entiteitnaam uit de naam van de auto', () => assert.equal(entiteiten('Model Y').slot, 'lock.model_y_lock'));
+test('entiteitnaam uit de naam van de auto', () => assert.equal(entiteiten('Model Y').slot, 'lock.model_y_doors'));

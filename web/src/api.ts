@@ -6,7 +6,10 @@ export type Integration = { id: string; type: string; name: string; settings: Re
 
 export type Widget = { id: string; type: string; title?: string; x: number; y: number; w: number; h: number; settings: Record<string, any> };
 // mobile: volgorde van tegel-id's op de telefoon; mobileHidden: tegels die op de telefoon niet getoond worden.
-export type Page = { id: string; name: string; widgets: Widget[]; mobile?: string[]; mobileHidden?: string[] };
+export type Pil = { id: string; soort: 'online' | 'server' | 'ha'; integration?: string; entity?: string; naam?: string; kant?: 'links' | 'midden' | 'rechts' };
+// De kop bovenaan de pagina: wat er groot staat en welke pillen ernaast.
+export type Kop = { titel: 'klok' | 'stand' | 'naam'; weer?: boolean; place?: string; lat?: number; lon?: number; pillen: Pil[] };
+export type Page = { id: string; name: string; widgets: Widget[]; mobile?: string[]; mobileHidden?: string[]; kop?: Kop };
 export type Theme = { accent: string; background: string; blur: number; glass: number; radius: number; wallpaper: string; name: string };
 export type Layout = { version: 1; theme: Theme; pages: Page[] };
 

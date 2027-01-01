@@ -1,14 +1,19 @@
 // Tesla Model Y Standard in 3D. Deuren, frunk, kofferbak, laadklep, ramen en lampen volgen de auto;
 // een tik op een onderdeel opent of sluit het alleen in beeld.
-import { CanvasTexture, Color, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type AnimationClip, type KeyframeTrack, type Object3D } from 'three';
+import { CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type AnimationClip, type KeyframeTrack, type Object3D } from 'three';
 import { maakToneel } from '../drie/toneel.ts';
 import { haal, toonModel } from '../drie/eigen.ts';
+import { Binnenlicht, spiegels } from './autodelen.ts';
+import { deurrand } from './deurrand.ts';
+import { kentekens } from './kenteken.ts';
+import { Luchtstroom } from './luchtstroom.ts';
 import type { AutoStand, Deel } from './stand.ts';
 
 // Welke bewegende knopen bij welk onderdeel horen. De voorkant van de auto wijst naar -z.
 const KNOOP: Record<Deel, RegExp> = {
   voorlinks: /^Door_LF_/, voorrechts: /^Door_RF_/, achterlinks: /^Door_LR_/, achterrechts: /^Door_RR_/, frunk: /^Hood_/, koffer: /^(Trunk_|(Left|Right)_Strut_)/, laadklep: /^Charge_Port_/, ramen: /^Window_/,
 };
+const deurVan = (o: Object3D | null): string => (o ? /^Door_[LR][FR]/.exec(o.name)?.[0] ?? deurVan(o.parent) : '');
 const OPEN_OP = 4; // seconde in de animatie waarop alles helemaal open staat
 
 // Een eigen model van de auto. Alleen het model met bekende onderdelen (zie docs/3d-modellen.md) beweegt mee; elk ander model staat er gewoon.
@@ -16,7 +21,7 @@ export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: strin
   const gltf = await haal(eerst.url);
   let bekend = false; gltf.scene.traverse((o) => { if (KNOOP.voorlinks.test(o.name)) bekend = true; });
   if (!bekend || !gltf.animations.length) { const m = toonModel(vak, gltf, eerst); return { zet: (s: typeof eerst) => m.zet(s), weg: m.weg }; }
-  const t = maakToneel(vak, { midden: new Vector3(0, 0.86, 0), hoog: 1.3, breed: 2.3, ruimte: 1.6, kant: [-1.05, 0.28, -0.85], maat: 6, laagste: 1.53, licht: 0.62 });
+  const t = maakToneel(vak, { midden: new Vector3(0, 0.78, 0), hoog: 1.2, breed: 2.3, ruimte: 1.6, kant: [-1.05, 0.28, -0.85], maat: 6, laagste: 1.53, licht: 0.62 });
   const auto = gltf.scene;
   t.scene.add(auto);
 
@@ -30,6 +35,17 @@ export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: strin
     for (const v of Object.values(m)) if (v?.isTexture) t.opruimen.push(v);
     if (/^Stealth Grey/.test(m.name) && !lak.includes(m)) lak.push(m);
   });
+  // De deurranden: de matte rand krijgt een eigen stof, zodat hij de wrap kan volgen.
+  const deuren: Record<string, { mesh: Mesh; plaat: boolean }[]> = {}; let randlak: MeshStandardMaterial | undefined;
+  auto.traverse((o) => {
+    if (!(o instanceof Mesh) || !/^Stealth Grey/.test((o.material as MeshStandardMaterial).name)) return;
+    const d = deurVan(o), plaat = !/Rough/.test((o.material as MeshStandardMaterial).name);
+    if (!d) return;
+    if (!plaat) { randlak ??= (o.material as MeshStandardMaterial).clone(); o.material = randlak; }
+    (deuren[d] ??= []).push({ mesh: o, plaat });
+  });
+  if (randlak) { randlak.name = 'Stealth Grey deurrand'; lak.push(randlak); t.opruimen.push(randlak); }
+  for (const d of Object.values(deuren)) t.opruimen.push(...deurrand(d));
   const lampen: Object3D[] = [];
   auto.traverse((o) => { if (/^(DRL|HighBeam)_/.test(o.name)) lampen.push(o); });
 
@@ -54,7 +70,11 @@ export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: strin
     plek[d] = v;
     for (const s of sporen[d]) (s.doel as unknown as Record<string, { fromArray(a: ArrayLike<number>): void }>)[s.soort].fromArray(s.lees(v * OPEN_OP));
   };
-  const beweeg = (d: Deel, naar: boolean, meteen = false) => { open[d] = naar; t.beweeg(d, plek[d] ?? 0, naar ? 1 : 0, (v) => zetDeel(d, v), meteen); };
+  // Binnenlicht brandt zolang er een deur of de kofferbak open is; op slot klappen de spiegels in.
+  const binnen = new Binnenlicht(5), klap = spiegels(auto); auto.add(binnen.groep); let licht = false, klapPlek = 0, klapNu = false;
+  const volgLicht = (meteen: boolean) => { const b = (['voorlinks', 'voorrechts', 'achterlinks', 'achterrechts', 'koffer'] as Deel[]).some((d) => open[d]); if (b !== licht) { licht = b; t.beweeg('binnen', binnen.sterkte, b ? 1 : 0, (v) => binnen.zet(v), meteen); } };
+  const volgSpiegels = (k: boolean, meteen = false) => { if (k !== klapNu) { klapNu = k; t.beweeg('spiegels', klapPlek, k ? 1 : 0, (v) => { klapPlek = v; klap(v); }, meteen, 1800); } };
+  const beweeg = (d: Deel, naar: boolean, meteen = false) => { open[d] = naar; volgLicht(meteen); t.beweeg(d, plek[d] ?? 0, naar ? 1 : 0, (v) => zetDeel(d, v), meteen, d === 'koffer' ? 4000 : undefined); };
   t.opTik((e) => {
     let o: Object3D | null = t.raak(e, [auto]).find((r) => r.object.visible)?.object ?? null;
     for (; o; o = o.parent) {
@@ -74,7 +94,7 @@ export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: strin
     nu = kleur + wrap;
     const glad = lak.filter((m) => !/Rough/.test(m.name)), licht = new Color(kleur).getHSL({ h: 0, s: 0, l: 0 }).l > 0.6;
     // Witte lak is geen metaal; donkere kleuren hebben wel wat glans nodig.
-    lak.forEach((m) => { m.color.set(kleur); m.metalness = licht || wrap ? 0.05 : 0.55; m.roughness = glad.includes(m) ? 0.28 : 0.8; m.map = null; m.needsUpdate = true; });
+    lak.forEach((m) => { m.color.set(kleur); m.metalness = licht || wrap ? 0.05 : 0.55; m.roughness = glad.includes(m) && m !== randlak ? 0.28 : 0.8; m.map = null; m.needsUpdate = true; });
     if (!wrap) return;
     const b = new Image(); b.crossOrigin = 'anonymous';
     b.onload = () => {
@@ -87,7 +107,19 @@ export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: strin
     b.src = wrap;
   };
 
+  // ---------- kenteken en luchtstroom ----------
+  let platen: Group | undefined, plaatNu = '', tik = 0;
+  const plaat = (u: string) => { if (u === plaatNu) return; plaatNu = u; platen?.removeFromParent(); platen = u ? kentekens(u, t.teken) : undefined; if (platen) t.scene.add(platen); };
+  const stroom = new Luchtstroom(), kalm = matchMedia('(prefers-reduced-motion: reduce)').matches; t.scene.add(stroom.mesh);
+  const lucht = (l: AutoStand['lucht']) => {
+    if (!stroom.zet(l)) return;
+    if (kalm) { stroom.stap(0, 1); return; }
+    clearInterval(tik);
+    tik = window.setInterval(() => { if (document.hidden) return; if (!stroom.stap(performance.now() / 1000, 0.04)) clearInterval(tik); t.teken(); }, 40);
+  };
+
   const zet = (s: AutoStand) => {
+    volgSpiegels(s.ingeklapt); plaat(s.kenteken); lucht(s.lucht);
     spuit(s.kleur, s.wrap);
     lampen.forEach((l) => { l.visible = s.lampen; });
     (Object.keys(KNOOP) as Deel[]).forEach((d) => { if (s.open[d] !== echt[d]) { echt[d] = s.open[d]; beweeg(d, echt[d]); } });
@@ -96,5 +128,5 @@ export async function maakAuto(vak: HTMLElement, eerst: AutoStand & { url: strin
   (Object.keys(KNOOP) as Deel[]).forEach((d) => { zetDeel(d, 0); beweeg(d, eerst.open[d], true); });
   zet(eerst);
   t.start();
-  return { zet, toets: () => beweeg('koffer', !open.koffer), weg: t.weg };
+  return { zet, toets: () => beweeg('koffer', !open.koffer), weg: () => { clearInterval(tik); stroom.weg(); t.weg(); } };
 }

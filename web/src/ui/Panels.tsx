@@ -3,6 +3,7 @@ import { ArrowLeft, Check, LogOut, Pencil, Plus, Radar, RefreshCw, Trash2 } from
 import { api, op, type Integration, type IntegrationType, type Theme } from '../api.ts';
 import { useApp } from '../app-context.tsx';
 import { Field, Sheet, SwitchRow } from './controls.tsx';
+import { TweefaBlok } from './Tweefa.tsx';
 
 /* ---------- Koppelingen ---------- */
 
@@ -282,6 +283,8 @@ export function AppearancePanel({ theme, onChange, onClose }: { theme: Theme; on
           {pwMsg && <div className={pwMsg.ok ? 'chip ok' : 'errbox'} style={{ justifySelf: 'start' }}>{pwMsg.text}</div>}
           <button className="btn small" style={{ justifySelf: 'start' }} disabled={!pw.current || pw.next.length < 10}>Wijzigen</button>
         </form>
+        <div className="section-t">Inloggen in twee stappen (2FA)</div>
+        <TweefaBlok />
         <button className="btn small" style={{ justifySelf: 'start', marginTop: 8 }} onClick={async () => { await api('/auth/logout', { body: {} }); location.reload(); }}>
           <LogOut size={14} /> Uitloggen
         </button>

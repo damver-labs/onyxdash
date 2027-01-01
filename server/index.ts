@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { makeAuth } from './auth.ts';
+import { autoDicht } from './auto.ts';
+import { maakQr } from './qr.ts';
 import { decrypt, encrypt, loadKey } from './secret.ts';
 import { openStore } from './store.ts';
 import { registerModellen } from './modellen.ts';
@@ -29,7 +31,7 @@ const DATA = process.env.DATA_DIR ?? './data';
 const VERSION = process.env.APP_VERSION ?? 'dev';
 const store = openStore(DATA);
 const key = loadKey(DATA);
-const auth = makeAuth(store);
+const auth = makeAuth(store, key);
 const telegram = makeTelegram(store);
 const bambulan = makeBambuLan();
 const teslamate = makeTeslamate(store);
@@ -129,11 +131,12 @@ app.addHook('onRequest', async (r, reply) => {
     return reply.code(401).send({ error: 'Widget-sleutel klopt niet' });
   }
   if (!auth.valid(r.cookies.dd_sess)) return reply.code(401).send({ error: 'Niet ingelogd' });
+  if (auth.verleng(r.cookies.dd_sess!)) setSession(r, reply, r.cookies.dd_sess!);
 });
 
 app.get('/api/health', async () => ({ ok: true, version: VERSION }));
 
-app.get('/api/auth/state', async (r) => ({ setup: !auth.hasAdmin(), loggedIn: auth.valid(r.cookies.dd_sess), local: isLocal(r) }));
+app.get('/api/auth/state', async (r) => ({ setup: !auth.hasAdmin(), loggedIn: auth.valid(r.cookies.dd_sess), local: isLocal(r), tweefa: auth.valid(r.cookies.dd_sess) ? auth.tweefa() : null }));
 
 app.post<{ Body: { password?: string } }>('/api/auth/setup', async (r, reply) => {
   if (auth.hasAdmin()) return reply.code(409).send({ error: 'Er is al een wachtwoord' });
@@ -145,13 +148,57 @@ app.post<{ Body: { password?: string } }>('/api/auth/setup', async (r, reply) =>
   return { ok: true };
 });
 
-app.post<{ Body: { password?: string } }>('/api/auth/login', async (r, reply) => {
+app.post<{ Body: { password?: string; code?: string } }>('/api/auth/login', async (r, reply) => {
   const ip = clientIp(r);
   if (auth.blocked(ip)) return reply.code(429).send({ error: 'Te veel pogingen, probeer het over een kwartier opnieuw' });
-  const token = auth.login(ip, String(r.body?.password ?? ''));
+  const code = String(r.body?.code ?? '').trim();
+  const token = auth.login(ip, String(r.body?.password ?? ''), code);
   if (!token) return reply.code(401).send({ error: 'Wachtwoord klopt niet' });
+  if (token === 'code') return code ? reply.code(401).send({ error: CODE_FOUT }) : { code: true };
   setSession(r, reply, token);
   return { ok: true };
+});
+
+/* ---------- inloggen met je telefoon (QR) ---------- */
+
+const qr = maakQr();
+app.post('/api/auth/qr', async (r, reply) => (auth.hasAdmin() && qr.nieuw(clientIp(r))) || reply.code(429).send({ error: 'Even wachten en opnieuw proberen.' }));
+app.post<{ Body: { id?: string; geheim?: string } }>('/api/auth/qr/wacht', async (r, reply) => {
+  const staat = qr.wacht(String(r.body?.id ?? ''), String(r.body?.geheim ?? ''));
+  if (staat === 'goed') setSession(r, reply, auth.sessie());
+  return { staat };
+});
+app.post<{ Body: { id?: string; goed?: boolean } }>('/api/qr/kijk', async (r, reply) => {
+  const code = qr.kijk(String(r.body?.id ?? ''), r.body?.goed === true);
+  return code ? { code } : reply.code(410).send({ error: 'Deze QR-code is verlopen. Scan de nieuwe op het scherm.' });
+});
+
+/* ---------- 2FA: eerst wachtwoord, bij vervangen ook een geldige code ---------- */
+
+const CODE_FOUT = 'Deze code klopt niet. Wacht op de volgende code in je app, of gebruik een backupcode die je nog niet gebruikt hebt.';
+const TE_VEEL = 'Te veel pogingen, probeer het over een kwartier opnieuw';
+
+app.post<{ Body: { password?: string; code?: string } }>('/api/2fa/nieuw', async (r, reply) => {
+  const ip = clientIp(r);
+  if (auth.blocked(ip)) return reply.code(429).send({ error: TE_VEEL });
+  if (!auth.verify(ip, String(r.body?.password ?? ''))) return reply.code(400).send({ error: 'Wachtwoord klopt niet' });
+  if (auth.tweefa().aan && !auth.code(ip, String(r.body?.code ?? ''))) return reply.code(400).send({ error: CODE_FOUT });
+  const geheim = auth.nieuw2fa();
+  return { geheim, uri: `otpauth://totp/${encodeURIComponent('OnyxDash')}?secret=${geheim}&issuer=${encodeURIComponent('OnyxDash')}` };
+});
+
+app.post<{ Body: { code?: string } }>('/api/2fa/aan', async (r, reply) => {
+  const ip = clientIp(r);
+  if (auth.blocked(ip)) return reply.code(429).send({ error: TE_VEEL });
+  const codes = auth.zet2faAan(ip, String(r.body?.code ?? ''));
+  return codes ? { codes } : reply.code(400).send({ error: 'Deze code klopt niet. Kijk of de tijd op je telefoon goed staat en probeer de volgende code.' });
+});
+
+app.post<{ Body: { code?: string } }>('/api/2fa/backup', async (r, reply) => {
+  const ip = clientIp(r);
+  if (auth.blocked(ip)) return reply.code(429).send({ error: TE_VEEL });
+  if (!auth.code(ip, String(r.body?.code ?? ''))) return reply.code(400).send({ error: CODE_FOUT });
+  return { codes: auth.nieuweBackup() };
 });
 
 app.post('/api/auth/logout', async (r, reply) => {
@@ -343,12 +390,15 @@ function friendly(e: unknown): string {
 }
 
 // Home Assistant: alleen apparaten die in een tegel staan mogen bediend worden.
+// Van de auto alleen de knoppen die op de Tesla-tegel staan (zie ENTITEIT in web/src/widgets/auto/stand.ts).
+const autoEntiteit = (naam: string, e: string) => ['lock.%_doors', 'climate.%_hvac_climate_system', 'cover.%_windows', 'switch.%_sentry_mode', 'button.%_flash_lights', 'button.%_horn'].some((v) => v.replace('%', naam.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')) === e);
 function haAllowed(intId: string, entity: string) {
   const layout = store.get<Layout>('layout', defaultLayout());
   return layout.pages.some((p) => p.widgets.some((w) =>
     w.settings.integration === intId && (
       (w.type === 'homeassistant' && Array.isArray(w.settings.entities) && (w.settings.entities as string[]).includes(entity))
-      || (w.type === 'haclimate' && w.settings.entity === entity))));
+      || (w.type === 'haclimate' && w.settings.entity === entity)))
+    || p.widgets.some((w) => w.type === 'teslacar' && w.settings.ha === intId && autoEntiteit(String(w.settings.naam || 'model_y'), entity)));
 }
 
 app.post<{ Body: { integration?: string; op?: string; args?: Record<string, unknown> } }>('/api/op', async (r, reply) => {
@@ -359,6 +409,7 @@ app.post<{ Body: { integration?: string; op?: string; args?: Record<string, unkn
   try {
     if (item.type === 'telegram' && op === 'send') return await telegram.send(item.id, ctx.settings, Number(args.chat), String(args.text ?? ''));
     if (item.type === 'homeassistant' && op === 'call' && !haAllowed(item.id, String(args.entity))) return reply.code(403).send({ error: 'Dit apparaat staat niet in een tegel' });
+    if (item.type === 'homeassistant' && op === 'call' && !autoDicht(String(args.entity), String(args.service))) return reply.code(403).send({ error: 'De auto openen kan niet via het dashboard.' });
     const fn = DEFS[item.type].ops[op];
     if (!fn) return reply.code(400).send({ error: 'Onbekende opdracht' });
     const readOnly = !['call', 'action', 'send'].includes(op);

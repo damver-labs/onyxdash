@@ -1,5 +1,6 @@
 // Klok, weer en zoeken: werken zonder koppeling.
 import { useEffect, useState } from 'react';
+import { kaal } from '../kaal.ts';
 import { AlarmClock, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Droplet, Droplets, Gauge, House, Moon, Search as SearchIcon, Sun, Sunrise, Sunset, Thermometer, Wind, type LucideIcon } from 'lucide-react';
 import { api, op, usePoll } from '../api.ts';
 import { STATE_NL, weatherText, type Entity } from './homeassistant.tsx';
@@ -26,7 +27,7 @@ export function ClockWidget({ widget }: WidgetProps) {
   return (
     <div style={{ display: 'grid', alignContent: 'center', height: '100%', gap: 4 }}>
       {s.greet !== false && <div className="muted" style={{ fontWeight: 600 }}>{greeting(now.getHours())}{s.name ? `, ${s.name}` : ''}</div>}
-      <div className="num" style={{ fontSize: 'clamp(40px, 6vw, 72px)', fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1 }}>{time}</div>
+      <div className="num klok-tijd" style={{ fontSize: 'clamp(40px, 6vw, 72px)', fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1 }}>{time}</div>
       {s.date !== false && <div className="muted">{cap(now.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>}
       {s.integration && (s.entities ?? []).length > 0 && <ClockChips integration={s.integration} ids={s.entities} names={s.names ?? {}} />}
     </div>
@@ -54,7 +55,7 @@ function ClockChips({ integration, ids, names }: { integration: string; ids: str
   );
 }
 
-function chipLook(e: Entity): { Icon: LucideIcon; color: string } {
+export function chipLook(e: Entity): { Icon: LucideIcon; color: string } {
   const dc = e.attrs.device_class;
   if (e.domain === 'weather') return { Icon: CloudSun, color: 'var(--warn)' };
   if (dc === 'temperature') return { Icon: Thermometer, color: 'var(--warn)' };
@@ -65,7 +66,7 @@ function chipLook(e: Entity): { Icon: LucideIcon; color: string } {
   return { Icon: Gauge, color: 'var(--muted)' };
 }
 
-function chipValue(e: Entity) {
+export function chipValue(e: Entity) {
   const st = e.state;
   if (st === 'unavailable' || st === 'unknown') return '–';
   if (e.domain === 'weather') return weatherText(e);
@@ -118,6 +119,34 @@ export function WeatherWidget({ widget, compact }: WidgetProps) {
         <b style={{ fontSize: 26, letterSpacing: '-0.02em' }}>{Math.round(c.temperature_2m)}°</b>
         <span className="muted" style={{ fontSize: 13, flex: 1, minWidth: 0 }}>{text} · {s.place}</span>
         <span className="faint" style={{ fontSize: 13 }}>{lo}° / {hi}°</span>
+      </div>
+    );
+  }
+  // Zonder tegel (bovenaan Home): groot nu, daaronder de komende dagen op een rij.
+  if (kaal(widget)) {
+    return (
+      <div className="wx-held">
+        <div className="row" style={{ gap: 16, justifyContent: 'flex-end' }}>
+          <Icon size={52} strokeWidth={1.4} color="var(--acc)" />
+          <b className="num wx-temp">{Math.round(c.temperature_2m)}°</b>
+          <div className="stack muted num" style={{ gap: 1, fontSize: 14 }}>
+            <b style={{ color: 'var(--inkt)', fontSize: 15 }}>{text} · {s.place}</b>
+            <span>voelt {Math.round(c.apparent_temperature)}° · {Math.round(c.wind_speed_10m)} km/u · {c.relative_humidity_2m}%</span>
+          </div>
+        </div>
+        <div className="wx-dagen">
+          {data.daily.time.slice(0, 6).map((d: string, i: number) => {
+            const { Icon: I } = weatherInfo(data.daily.weather_code[i]);
+            return (
+              <div key={d} className="num">
+                <span>{i === 0 ? 'Vandaag' : cap(new Date(d).toLocaleDateString('nl-NL', { weekday: 'short' }))}</span>
+                <I size={18} />
+                <b>{Math.round(data.daily.temperature_2m_max[i])}°</b>
+                <span>{Math.round(data.daily.temperature_2m_min[i])}°</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   }

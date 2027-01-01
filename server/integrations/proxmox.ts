@@ -13,7 +13,11 @@ function api(ctx: Ctx, path: string, method = 'GET', body?: unknown) {
 
 // Een back-uptaak nu draaien, zoals "Nu uitvoeren" in Proxmox: de taakinstellingen naar vzdump op elke node.
 // Niet als de doelopslag weg is: een vzdump naar een onbereikbare NFS-share blijft hangen en neemt de VM's mee.
-const NOT_VZDUMP = new Set(['id', 'type', 'schedule', 'enabled', 'comment', 'next-run', 'repeat-missed', 'starttime', 'dow', 'node']);
+const NOT_VZDUMP = new Set(['id', 'type', 'schedule', 'enabled', 'comment', 'next-run', 'repeat-missed', 'starttime', 'dow', 'node', 'prune-backups']);
+// Proxmox geeft samengestelde instellingen als object terug ({enabled: 0}), maar wil ze als tekst ontvangen (enabled=0).
+// Opruimen (prune-backups) gaat niet mee: dat vraagt het recht om back-ups te wissen. De geplande taak ruimt de extra back-up op.
+export const vzdumpParams = (job: Record<string, unknown>) => Object.fromEntries(Object.entries(job).filter(([k]) => !NOT_VZDUMP.has(k))
+  .map(([k, v]) => [k, v && typeof v === 'object' ? Object.entries(v).map(([a, b]) => `${a}=${b}`).join(',') : v]));
 async function runJob(ctx: Ctx, id: string) {
   if (!/^[\w-]{1,80}$/.test(id)) throw new Error('Ongeldige taak');
   const { data: job } = await api(ctx, `/cluster/backup/${encodeURIComponent(id)}`);
@@ -24,7 +28,7 @@ async function runJob(ctx: Ctx, id: string) {
     if (job.storage && !(res as any[]).some((r) => r.type === 'storage' && r.node === n && r.storage === job.storage && r.status === 'available'))
       throw new Error(`Opslag ${job.storage} is nu niet bereikbaar; back-up niet gestart`);
   }
-  const params = Object.fromEntries(Object.entries(job).filter(([k]) => !NOT_VZDUMP.has(k)));
+  const params = vzdumpParams(job);
   for (const n of nodes) await api(ctx, `/nodes/${encodeURIComponent(n)}/vzdump`, 'POST', params);
   return { ok: true };
 }

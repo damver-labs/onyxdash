@@ -41,6 +41,9 @@ Eerst rondkijken? Met Node 24 start `npm ci && npm run demo` een demo met verzon
   - of via Bambuddy.
 - **Telegram:** lees en beantwoord de berichten die bij je bots binnenkomen. Je voegt zelf bots toe vanuit de tegel.
 - **Weer, klok, zoeken en links:** links krijgen een online-bolletje.
+- **Tesla:** accu, laden, klimaat en banden via TeslaMate, bedienen via Home Assistant. De auto openen kan bewust niet via het dashboard.
+- **Bovenbalk naar keuze:** per pagina de tijd met het weer, en kleine pillen links, midden of rechts.
+- **Veilig inloggen:** wachtwoord met 2FA en backupcodes, of een QR-code scannen met je telefoon.
 - **Eigen 3D-modellen:** upload een `.glb` van je auto, 3D-printer of NAS in de instellingen van de tegel ([uitleg](docs/3d-modellen.md)).
 
 ## Hoe het werkt

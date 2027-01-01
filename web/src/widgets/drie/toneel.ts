@@ -52,15 +52,15 @@ export function maakToneel(vak: HTMLElement, b: Beeld) {
   knop.addEventListener('change', teken);
   const ro = new ResizeObserver(pas);
 
-  // Laat een waarde in een halve seconde naar zijn doel lopen; een nieuwe beweging met dezelfde sleutel neemt het over.
+  // Laat een waarde in een halve seconde (of langer, dan rustig op gang en rustig uit) naar zijn doel lopen; een nieuwe beweging met dezelfde sleutel neemt het over.
   const bezig = new Map<string, number>();
-  const beweeg = (sleutel: string, van: number, tot: number, zet: (v: number) => void, meteen = false) => {
+  const beweeg = (sleutel: string, van: number, tot: number, zet: (v: number) => void, meteen = false, duur = 500) => {
     cancelAnimationFrame(bezig.get(sleutel) ?? 0);
     if (meteen || van === tot || matchMedia('(prefers-reduced-motion: reduce)').matches) { zet(tot); teken(); return; }
     const begin = performance.now();
     const stap = (t: number) => {
-      const p = Math.min(1, Math.max(0, (t - begin) / 500));
-      zet(van + (tot - van) * (1 - (1 - p) ** 3));
+      const p = Math.min(1, Math.max(0, (t - begin) / duur));
+      zet(van + (tot - van) * (duur > 1000 ? p * p * (3 - 2 * p) : 1 - (1 - p) ** 3));
       teken();
       if (p < 1 && !dicht) bezig.set(sleutel, requestAnimationFrame(stap));
     };

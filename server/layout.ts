@@ -7,7 +7,7 @@ export type Widget = {
   x: number; y: number; w: number; h: number;
   settings: Record<string, unknown>;
 };
-export type Page = { id: string; name: string; widgets: Widget[] };
+export type Page = { id: string; name: string; widgets: Widget[]; kop?: Record<string, unknown> };
 export type Theme = { accent: string; background: string; blur: number; glass: number; radius: number; wallpaper: string; name: string };
 export type Layout = { version: 1; theme: Theme; pages: Page[] };
 
@@ -35,6 +35,14 @@ const isNum = (v: unknown, lo: number, hi: number) => typeof v === 'number' && N
 const isStr = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+// De kop bovenaan een pagina: wat er groot staat en welke pillen ernaast.
+function validKop(k: unknown) {
+  if (!isObj(k) || !['klok', 'stand', 'naam'].includes(k.titel as string) || !Array.isArray(k.pillen) || k.pillen.length > 12) return false;
+  if ((k.place !== undefined && !isStr(k.place, 100)) || (k.lat !== undefined && !isNum(k.lat, -90, 90)) || (k.lon !== undefined && !isNum(k.lon, -180, 180))) return false;
+  return k.pillen.every((p) => isObj(p) && isStr(p.id, 40) && (p.kant === undefined || ['links', 'midden', 'rechts'].includes(p.kant as string)) && ['online', 'server', 'ha'].includes(p.soort as string)
+    && [p.integration, p.entity, p.naam].every((v) => v === undefined || isStr(v, 200)));
+}
+
 export function validLayout(v: unknown): v is Layout {
   if (!isObj(v) || v.version !== 1 || !isObj(v.theme) || !Array.isArray(v.pages)) return false;
   const t = v.theme;
@@ -48,6 +56,7 @@ export function validLayout(v: unknown): v is Layout {
       const a = p[k];
       if (a !== undefined && (!Array.isArray(a) || a.length > 100 || !a.every((x) => isStr(x, 40)))) return false;
     }
+    if (p.kop !== undefined && !validKop(p.kop)) return false;
     for (const w of p.widgets) {
       if (!isObj(w) || !isStr(w.id, 40) || !w.id || ids.has(w.id as string) || !isStr(w.type, 30) || !isObj(w.settings)) return false;
       if (w.title !== undefined && !isStr(w.title, 60)) return false;

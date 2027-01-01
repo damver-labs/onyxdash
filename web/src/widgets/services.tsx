@@ -1,12 +1,13 @@
 // Tegels voor de kleinere diensten: AdGuard, MeTube, MySpeed, Docker, Zipline, Zigbee
 // en de extra Proxmox-tegels (back-ups en grafiek).
 import { useRef, useState } from 'react';
-import { BatteryCharging, Lock, LockOpen, MapPin, BatteryLow, Check, Copy, Download, Pause, Play, Shield, ShieldOff, Signal, Upload, Wifi, WifiOff, Cable, Clock, Box, Coins, Layers, Printer, Zap, ChevronUp, ChevronDown, Network, Router, MonitorSmartphone } from 'lucide-react';
+import { BatteryCharging, HardDrive, Lock, LockOpen, MapPin, BatteryLow, Check, Copy, Download, Pause, Play, Shield, ShieldOff, Signal, Upload, Wifi, WifiOff, Cable, Clock, Box, Coins, Layers, Printer, Zap, ChevronUp, ChevronDown, Network, Router, MonitorSmartphone } from 'lucide-react';
 import { api, fmtBytes, fmtDuration, fmtRate, op, usePoll } from '../api.ts';
 import { Empty, Updated } from '../ui/controls.tsx';
 import { alertMsg, Meter } from './infra.tsx';
 import { Model } from './drie/Model.tsx';
 import { EigenModel, useEigen } from './drie/EigenModel.tsx';
+import { Stuk } from './drie/Stuk.tsx';
 import type { WidgetProps } from '../registry.tsx';
 
 const ellipsis = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
@@ -646,6 +647,7 @@ export function PveBackupWidget({ widget }: WidgetProps) {
   const { data: jobs } = usePoll<any[]>(s.integration ? () => op(s.integration, 'jobs') : null, 600, [s.integration]);
   const [job, setJob] = useState('');
   const [sure, setSure] = useState(false);
+  const [mis, setMis] = useState(false);
   const { busy, act } = useAct(s.integration, reload);
   if (!s.integration) return <Empty>Kies een Proxmox-koppeling in de instellingen.</Empty>;
   if (!data) return <Empty>{error ?? 'Back-ups ophalen…'}</Empty>;
@@ -671,8 +673,9 @@ export function PveBackupWidget({ widget }: WidgetProps) {
               </select>
             ) : <span className="muted" style={{ ...ellipsis, fontSize: 13 }}>{label(j)}</span>}
             {sure
-              ? <button className="btn small danger" disabled={busy} onClick={async () => { await act({ action: 'backup', job: j.id }, 'Back-up gestart'); setSure(false); }}>Zeker? Nu starten</button>
+              ? <button className="btn small danger" disabled={busy} onClick={async () => { setMis(!(await act({ action: 'backup', job: j.id }, 'Back-up gestart'))); setSure(false); }}>Zeker? Nu starten</button>
               : <button className="btn small" disabled={busy || task?.running} onClick={() => setSure(true)}><Play size={14} /> {task?.running ? 'Back-up bezig' : 'Back-up nu'}</button>}
+            {mis && <span className="chip err">Niet gestart</span>}
           </div>
         );
       })()}
@@ -731,12 +734,31 @@ export function PveGraphWidget({ widget }: WidgetProps) {
 /* ---------- UGREEN NAS ---------- */
 
 const laadNas = () => import('./drie/nas.ts').then((m) => m.maakNas);
+const nasStand = (disks: any[] | null | undefined) => ({ schijven: (disks ?? []).filter((k) => !/m\.?2|nvme/i.test(k.name)).map((k) => ({ naam: k.name, model: k.model ?? '', maat: k.size ? fmtBytes(k.size) : '', temp: k.temp ?? null, goed: k.state === 'ok' })) });
+
+// Compact voor Home. Blijft staan als de NAS uit is ('s nachts), want dan wil je juist zien dat hij uit is.
+function NasKaart({ d, at, error, draai }: { draai?: unknown; d: any; at: number | null; error: string | null }) {
+  const lijst = [...(d?.volumes ?? []), ...(d?.disks ?? [])], fout = lijst.filter((x: any) => x.state !== 'ok' && x.state !== 'onbekend');
+  const vol = (d?.volumes ?? []).filter((v: any) => v.total), totaal = vol.reduce((n: number, v: any) => n + v.total, 0), gebruikt = vol.reduce((n: number, v: any) => n + (v.used ?? 0), 0);
+  const eigen = useEigen('nas');
+  const uit = !d && !!error, warm = Math.max(0, ...(d?.disks ?? []).map((k: any) => k.temp ?? 0));
+  const uitleg = !d ? (uit ? 'Zodra hij weer aan is, zie je hier de vrije ruimte.' : '')
+    : [d.cpu != null && `Processor ${Math.round(d.cpu)}%`, d.mem != null && `geheugen ${Math.round(d.mem)}%`, warm && `schijven tot ${Math.round(warm)}°`].filter(Boolean).join(', ');
+  return (
+    <Stuk naam={d?.name ?? 'NAS'} chip={uit ? 'Offline' : !d ? 'Ophalen' : fout.length ? 'Let op' : 'Online'} toon={fout.length ? 'err' : d ? 'ok' : ''} at={at} error={d ? error : null}
+      kop={!d ? (uit ? 'Staat uit of is niet bereikbaar' : 'NAS uitlezen…') : <>{fout.length ? `${fout[0].name}: ${fout[0].state}` : totaal ? `${fmtBytes(totaal - gebruikt)} vrij` : 'Alles gezond'}{totaal > 0 && <span>van {fmtBytes(totaal)}</span>}</>}
+      uitleg={uitleg} pct={totaal ? (gebruikt / totaal) * 100 : null} pctNaam="Opslag in gebruik">
+      {eigen ? <EigenModel soort="nas" versie={eigen.versie} draai={draai} label={`${d?.name ?? 'NAS'} in 3D`} /> : /^$|DXP2800/i.test(d?.model ?? '') ? <Model laad={laadNas} titel="Sleep om te draaien, tik op een lade om hem te openen" label={`${d?.name ?? 'NAS'} in 3D. Lade openen of sluiten`} stand={nasStand(d?.disks)} /> : <HardDrive size={90} className="faint" />}
+    </Stuk>
+  );
+}
 
 export function UgreenWidget({ widget }: WidgetProps) {
   const eigen = useEigen('nas');
   const s = widget.settings;
   const { data: d, error, at } = usePoll<any>(s.integration ? () => op(s.integration, 'overview') : null, s.refresh ?? 60, [s.integration, s.refresh]);
   if (!s.integration) return <Empty>Kies een UGREEN NAS-koppeling in de instellingen.</Empty>;
+  if (s.kort) return <NasKaart draai={s.draai} d={d} at={at} error={error} />;
   if (!d) return <Empty>{error ?? 'NAS uitlezen…'}</Empty>;
   const bad = [...(d.volumes ?? []), ...(d.disks ?? [])].filter((x: any) => x.state !== 'ok' && x.state !== 'onbekend');
   return (
@@ -750,7 +772,7 @@ export function UgreenWidget({ widget }: WidgetProps) {
       {s.model3d && eigen && <div className="nas3d"><EigenModel soort="nas" versie={eigen.versie} draai={s.draai} label={`${d.name ?? 'NAS'} in 3D`} /></div>}
       {s.model3d && !eigen && /DXP2800/i.test(d.model ?? '') && (
         <div className="nas3d"><Model laad={laadNas} titel="Sleep om te draaien, tik op een lade om hem te openen" label={`${d.name ?? 'NAS'} in 3D. Lade openen of sluiten`}
-          stand={{ schijven: (d.disks ?? []).filter((k: any) => !/m\.?2|nvme/i.test(k.name)).map((k: any) => ({ naam: k.name, model: k.model ?? '', maat: k.size ? fmtBytes(k.size) : '', temp: k.temp ?? null, goed: k.state === 'ok' })) }} /></div>
+          stand={nasStand(d.disks)} /></div>
       )}
       {d.cpu != null && <Meter label={`CPU${d.cpuTemp ? ` · ${Math.round(d.cpuTemp)}°` : ''}`} used={d.cpu} total={100} text={`${Math.round(d.cpu)}%`} />}
       {d.mem != null && <Meter label="Geheugen" used={d.mem} total={100} text={`${Math.round(d.mem)}%`} />}

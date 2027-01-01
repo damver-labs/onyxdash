@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { kaal as isKaal } from './kaal.ts';
 import ReactGridLayout, { useContainerWidth, verticalCompactor, type Layout as GridLayout } from 'react-grid-layout';
 import { ArrowDown, ArrowUp, Car, Check, ChevronDown, ChevronLeft, ChevronRight, Contrast, Eye, EyeOff, House, Layers, LayoutGrid, Moon, Network, Pencil, Plus, Plug, Printer, Search, Settings2, SlidersHorizontal, Smartphone, Sun, X, type LucideIcon } from 'lucide-react';
 import { api, op, uid, usePoll, type Integration, type IntegrationType, type Layout, type Page, type Widget } from './api.ts';
@@ -9,6 +10,9 @@ import { Sheet } from './ui/controls.tsx';
 import { WidgetSettings } from './ui/WidgetSettings.tsx';
 import { AppearancePanel, IntegrationsPanel } from './ui/Panels.tsx';
 import { WidgetsPage } from './ui/WidgetsPage.tsx';
+import { Kop, KopPanel, kopVan, type Wacht } from './ui/Kop.tsx';
+import { Goedkeuren, QrInlog, telefoonId } from './ui/Qr.tsx';
+import { CodeVeld, Instellen } from './ui/Tweefa.tsx';
 import { Zoeken } from './ui/Zoeken.tsx';
 
 const meld = (detail: string) => window.dispatchEvent(new CustomEvent('dd-toast', { detail }));
@@ -39,17 +43,16 @@ function useWeergave(): [Weergave, () => void] {
   }];
 }
 
-type Wacht = { key: string; name: string; where: string; since: number; up: boolean | null; planned?: string | null; confirmed: boolean };
-
-type Auth = 'loading' | 'setup' | 'login' | 'ok';
+type Auth = 'loading' | 'setup' | 'login' | 'tweefa' | 'ok';
 
 export function App() {
   const [auth, setAuth] = useState<Auth>('loading');
   const [local, setLocal] = useState(true);
+  const [telefoon, setTelefoon] = useState(telefoonId); // deze telefoon keurt een scherm goed
   const check = useCallback(async () => {
-    const st = await api<{ setup: boolean; loggedIn: boolean; local: boolean }>('/auth/state');
+    const st = await api<{ setup: boolean; loggedIn: boolean; local: boolean; tweefa: { aan: boolean } | null }>('/auth/state');
     setLocal(st.local);
-    setAuth(st.setup ? 'setup' : st.loggedIn ? 'ok' : 'login');
+    setAuth(st.setup ? 'setup' : !st.loggedIn ? 'login' : st.tweefa?.aan ? 'ok' : 'tweefa');
   }, []);
   useEffect(() => {
     void check();
@@ -59,18 +62,33 @@ export function App() {
   }, [check]);
 
   if (auth === 'loading') return <Wall />;
-  if (auth !== 'ok') return <Gate mode={auth} local={local} onDone={() => setAuth('ok')} />;
+  if (telefoon && (auth === 'tweefa' || auth === 'ok')) return (
+    <div className="gate"><Wall /><div className="glass"><span className="merk">{MERK}</span><Goedkeuren id={telefoon} klaar={() => { history.replaceState(null, '', '/'); setTelefoon(undefined); }} /></div></div>
+  );
+  if (auth === 'tweefa') return (
+    <div className="gate">
+      <Wall />
+      <div className="glass">
+        <span className="merk">{MERK}</span>
+        <h1>Zet 2FA aan</h1>
+        <Instellen aan={false} klaar={() => setAuth('ok')} later={() => setAuth('ok')} />
+      </div>
+    </div>
+  );
+  if (auth !== 'ok') return <Gate mode={auth} local={local} telefoon={!!telefoon} onDone={() => void check()} />;
   return location.pathname.startsWith('/widgets') ? <WidgetsPage /> : <Dashboard />;
 }
 
-function Gate({ mode, local, onDone }: { mode: 'setup' | 'login'; local: boolean; onDone: () => void }) {
+function Gate({ mode, local, telefoon, onDone }: { mode: 'setup' | 'login'; local: boolean; telefoon: boolean; onDone: () => void }) {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const setup = mode === 'setup';
+  const [code, setCode] = useState<string | null>(null); // null: nog niet om gevraagd
+  const metQr = !setup && !telefoon && matchMedia('(min-width: 760px)').matches;
   return (
-    <div className="gate">
+    <div className={metQr ? 'gate naast' : 'gate'}>
       <Wall />
       <form className="glass" onSubmit={async (e) => {
         e.preventDefault();
@@ -78,8 +96,8 @@ function Gate({ mode, local, onDone }: { mode: 'setup' | 'login'; local: boolean
         setBusy(true);
         setErr('');
         try {
-          await api(setup ? '/auth/setup' : '/auth/login', { body: { password: pw } });
-          onDone();
+          const r = await api<{ code?: boolean }>(setup ? '/auth/setup' : '/auth/login', { body: { password: pw, code: code ?? '' } });
+          if (r.code) setCode(''); else onDone();
         } catch (x) {
           setErr((x as Error).message);
         } finally {
@@ -89,15 +107,17 @@ function Gate({ mode, local, onDone }: { mode: 'setup' | 'login'; local: boolean
         <span className="merk">{MERK}</span>
         <h1>{setup ? 'Welkom bij je dashboard' : 'Inloggen'}</h1>
         <p className="muted" style={{ margin: 0 }}>
-          {setup ? 'Kies een wachtwoord. Dat heb je straks nodig om in te loggen, ook van buitenaf.' : 'Vul je wachtwoord in.'}
+          {setup ? 'Kies een wachtwoord. Dat heb je straks nodig om in te loggen, ook van buitenaf.' : code === null ? (telefoon ? 'Log eerst in op je telefoon. Daarna keur je het scherm goed.' : 'Vul je wachtwoord in.') : 'Vul de code uit je app in. Telefoon kwijt? Gebruik een backupcode.'}
         </p>
         {setup && !local && <div className="errbox">Stel het wachtwoord in vanaf je eigen netwerk, niet via internet.</div>}
-        <input className="input" type="password" autoFocus autoComplete={setup ? 'new-password' : 'current-password'} placeholder="Wachtwoord" value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Wachtwoord" />
+        {code !== null && <CodeVeld value={code} onChange={setCode} />}
+        <input hidden={code !== null} className="input" type="password" autoFocus autoComplete={setup ? 'new-password' : 'current-password'} placeholder="Wachtwoord" value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Wachtwoord" />
         {setup && <input className="input" type="password" autoComplete="new-password" placeholder="Nog een keer" value={pw2} onChange={(e) => setPw2(e.target.value)} aria-label="Wachtwoord herhalen" />}
         {setup && <span className="faint" style={{ fontSize: 12 }}>Minstens 10 tekens.</span>}
         {err && <div className="errbox">{err}</div>}
-        <button className="btn primary" disabled={busy || !pw}>{setup ? 'Wachtwoord instellen' : 'Inloggen'}</button>
+        <button className="btn primary" disabled={busy || !pw || code === ''}>{setup ? 'Wachtwoord instellen' : 'Inloggen'}</button>
       </form>
+      {metQr && <QrInlog klaar={onDone} />}
     </div>
   );
 }
@@ -137,7 +157,7 @@ function Dashboard() {
   const [meta, setMeta] = useState<IntegrationType[]>([]);
   const [pageId, setPageId] = useState<string>(() => { try { return localStorage.getItem('dd-page') ?? ''; } catch { return ''; } });
   const [editing, setEditing] = useState(false);
-  const [panel, setPanel] = useState<null | 'add' | 'appearance' | { widget: string }>(null);
+  const [panel, setPanel] = useState<null | 'add' | 'appearance' | 'kop' | { widget: string }>(null);
   // Koppelingen liggen als los paneel erbovenop, zodat open tegelinstellingen blijven staan.
   const [intPanel, setIntPanel] = useState<{ type?: string } | null>(null);
   const [zoek, setZoek] = useState(false);
@@ -259,6 +279,8 @@ function Dashboard() {
   const links = useMemo(() => (layout?.pages ?? []).flatMap((p) => p.widgets.filter((w) => w.type === 'links').flatMap((w) => w.settings.items ?? [])), [layout]);
 
   if (!layout || !page) return <Wall />;
+  // Zonder eigen plaats neemt de kop die van de eerste weertegel.
+  const plek = layout.pages.flatMap((p) => p.widgets).find((w) => w.type === 'weather' && w.settings.lat != null)?.settings ?? {};
 
   const addWidget = (type: string) => {
     const d = widgetDef(type)!;
@@ -305,12 +327,13 @@ function Dashboard() {
     const d = widgetDef(w.type);
     if (!d) return <div key={w.id} className="glass tile"><div className="tile-body faint">Onbekende tegel</div></div>;
     const C = d.Component;
-    const hasHead = !!w.title || editing || !['clock', 'search'].includes(w.type);
+    const kaal = isKaal(w);
+    const hasHead = editing || (!kaal && (!!w.title || !['clock', 'search'].includes(w.type)));
     const isFolded = narrow && hasHead && !editing && folded.includes(w.id);
     const auto = isAuto(w);
     const Inner = auto ? AutoHeight : FixedInner;
     const tegel = (
-      <div key={w.id} className={`glass tile${editing ? ' editing' : ''}${auto ? ' auto' : ''}${narrow && hiddenMobile.has(w.id) ? ' m-hidden' : ''}`}>
+      <div key={w.id} className={`glass tile${editing ? ' editing' : ''}${auto ? ' auto' : ''}${kaal ? ' kaal' : ''}${narrow && hiddenMobile.has(w.id) ? ' m-hidden' : ''}`}>
         <Inner id={w.id} on={onAutoH}>
         {hasHead && (
           <div className="tile-head" onClick={narrow && !editing ? () => fold(w.id) : undefined} style={narrow && !editing ? { cursor: 'pointer' } : undefined}>
@@ -363,7 +386,7 @@ function Dashboard() {
         </div>
       </header>
       <div className="shell">
-        <Kop page={page} eerste={page.id === layout.pages[0].id} wacht={wacht} />
+        <Kop page={page} eerste={page.id === layout.pages[0].id} wacht={wacht} plek={plek} editing={editing} onEdit={() => setPanel('kop')} />
         {editing && (
           <div className="glass bewerk">
             <button className="icon-btn sm" aria-label="Pagina naar links" disabled={layout.pages[0].id === page.id} onClick={() => movePage(page.id, -1)}><ChevronLeft size={16} /></button>
@@ -438,25 +461,12 @@ function Dashboard() {
           onDelete={() => { putPage({ ...page, widgets: page.widgets.filter((x) => x.id !== openWidget.id) }); setPanel(null); }}
         />
       )}
+      {panel === 'kop' && <KopPanel kop={kopVan(page, page.id === layout.pages[0].id)} plek={plek} onChange={(kop) => putPage({ ...page, kop })} onClose={() => setPanel(null)} />}
       {panel === 'appearance' && <AppearancePanel theme={layout.theme} onChange={(t) => commit({ ...layout, theme: t })} onClose={() => setPanel(null)} />}
       {intPanel && <IntegrationsPanel startType={intPanel.type} onClose={() => setIntPanel(null)} />}
       {zoek && <Zoeken layout={layout} naarPagina={setPageId} onClose={() => setZoek(false)} />}
       {toast && <div className="toast glass" role="status">{toast}</div>}
     </AppContext.Provider>
-  );
-}
-
-// Grote kop: op de eerste pagina hoe het ervoor staat, daarbuiten de paginanaam.
-function Kop({ page, eerste, wacht }: { page: Page; eerste: boolean; wacht: Wacht[] | null }) {
-  const uit = (wacht ?? []).filter((d) => d.confirmed);
-  const aan = (wacht ?? []).filter((d) => d.up).length;
-  const titel = !eerste ? page.name : !wacht ? 'Welkom terug' : !uit.length ? 'Alles draait' : uit.length === 1 ? `${uit[0].name} is offline` : `${uit.length} diensten offline`;
-  useEffect(() => { document.title = `${page.name} · Dashboard`; }, [page.name]);
-  return (
-    <div className="kop">
-      <h1>{titel}</h1>
-      {wacht && <span className="stand num"><i className={`dot ${uit.length ? 'err' : 'ok'}`} />{aan} van {wacht.length} online</span>}
-    </div>
   );
 }
 

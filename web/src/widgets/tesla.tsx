@@ -53,7 +53,7 @@ export function TeslaChargeWidget({ widget }: WidgetProps) {
   return (
     <div className="stack" style={{ gap: 12 }}>
       <Head d={d} />
-      <div className="row" style={{ gap: 16, alignItems: 'center' }}>
+      <div className="row wrap" style={{ gap: 16, alignItems: 'center' }}>
         <svg width={128} height={128} viewBox="0 0 128 128" role="img" aria-label={`Accu ${pct}%`} style={{ flex: 'none' }}>
           <circle cx="64" cy="64" r={r} fill="none" stroke="var(--vlak, rgba(255,255,255,.08))" strokeWidth="10" />
           <circle cx="64" cy="64" r={r} fill="none" stroke={tone} strokeWidth="10" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - pct / 100)} transform="rotate(-90 64 64)" style={{ transition: 'stroke-dashoffset .8s' }} />
@@ -61,7 +61,7 @@ export function TeslaChargeWidget({ widget }: WidgetProps) {
           <text x="64" y="62" textAnchor="middle" fill="var(--fg)" style={{ fontSize: 28, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{pct}%</text>
           <text x="64" y="82" textAnchor="middle" fill="var(--muted)" style={{ fontSize: 12 }}>{d.est_battery_range_km != null ? `${Math.round(d.est_battery_range_km)} km` : ''}</text>
         </svg>
-        <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
+        <div className="stack" style={{ gap: 6, flex: '1 1 170px', minWidth: 0 }}>
           <div className="row" style={{ gap: 6, fontSize: 13.5, fontWeight: 600, color: charging ? 'var(--ok)' : undefined }}>
             {charging ? <BatteryCharging size={16} /> : <Plug size={16} className="muted" />}
             {charging ? 'Aan het laden' : d.plugged_in ? 'Aangesloten' : 'Niet aangesloten'}

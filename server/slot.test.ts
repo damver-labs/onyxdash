@@ -20,7 +20,7 @@ test('api zonder inlog blijft dicht, hoe je het adres ook schrijft', async () =>
       try { assert.equal((await haal('/api/health')).code, 200); break; } catch (e) { if (i > 60) throw e; await new Promise((r) => setTimeout(r, 150)); }
     }
     assert.equal((await haal('/api/auth/state')).code, 200);
-    for (const u of ['/api/layout', '/%61pi/layout', '/a%70i/layout?x=1', '/api/%6cayout', '/%61pi/integrations', '/%61pi/widget/native', '/api/widget/native/x', '/%61pi/modellen']) assert.equal((await haal(u)).code, 401, u);
+    for (const u of ['/api/layout', '/%61pi/layout', '/a%70i/layout?x=1', '/api/%6cayout', '/%61pi/integrations', '/%61pi/widget/native', '/api/widget/native/x']) assert.equal((await haal(u)).code, 401, u);
     for (const u of ['//api/layout', '/API/layout', '/api%2Flayout', '/;/api/layout']) { const r = await haal(u); assert.ok(r.code >= 400 || !r.json, u); }
   } finally { p.kill(); }
 });

@@ -103,11 +103,26 @@ export function PveMapWidget({ widget }: WidgetProps) {
             {servers.map((i) => <button key={i.id} className="kies" aria-pressed={i.id === nu.id} onClick={() => setKies(i.id)}>{i.name === 'Proxmox' ? 'Thuis' : i.name}</button>)}
           </div>
         )}
-        {node && <span className="muted num" style={{ fontSize: 13 }}>{gasten.filter((x) => x.status === 'running').length} van {gasten.length} aan · {fmtBytes(node.mem)} van {fmtBytes(node.maxmem)} geheugen · processor {Math.round(node.cpu * 100)}%</span>}
         <span style={{ flex: 1 }} /><Updated at={at} error={error} />
       </div>
       {!data ? <Empty>{error ?? 'Server ophalen…'}</Empty> : (
         <div className="pg-vlak">
+          {node && (() => {
+            const uit = gasten.filter((x) => x.status !== 'running'), aan = gasten.length - uit.length;
+            return <div className="pg-kop">
+              <h2 className="held-t">{uit.length ? <>{aan} van {gasten.length} aan,<br /><span>{uit.length === 1 ? `${mooi(uit[0].name)} staat uit` : `${uit.length} staan uit`}</span></> : <>Alles draait,<br /><span>{gasten.length} {gasten.length === 1 ? 'machine' : 'machines'} aan</span></>}</h2>
+              <p className="held-p num">Processor op {Math.round(node.cpu * 100)}%.</p>
+            </div>;
+          })()}
+          {node?.maxmem > 0 && (() => {
+            const pct = Math.round((node.mem / node.maxmem) * 100);
+            return <div className="pg-stroom ta-stroom">
+              <div className="ta-groot"><b className="num">{pct}<small>%</small></b><span>geheugen<br /><b>{fmtBytes(node.mem)} van {fmtBytes(node.maxmem)}</b></span></div>
+              <div className={`ta-blokken${pct > 90 ? ' laag' : ''}`} role="img" aria-label={`Geheugen ${pct}%`}>
+                {Array.from({ length: 10 }, (_, i) => <i key={i}><u style={{ width: `${Math.max(0, Math.min(1, (pct - i * 10) / 10)) * 100}%` }} /></i>)}
+              </div>
+            </div>;
+          })()}
           <div className="pg-toneel"><Vloer gasten={gasten} naam={nu.name} gekozen={g?.vmid} kies={(id) => setGast({ ...gast, [nu.id]: id })} /></div>
           {g && (
             <aside className="card pg-zij">
